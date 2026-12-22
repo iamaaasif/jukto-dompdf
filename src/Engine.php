@@ -25,6 +25,11 @@ final class Engine
     private const HYPHEN = "\u{2010}";
     /** How many glyphs of shaped texts to remember; 100,000 take about 15 MB. */
     private const REMEMBERED = 100_000;
+    /**
+     * Bytes from which a text is measured word by word. No line is that long,
+     * but dompdf measures all the text that is left before it breaks a line.
+     */
+    private const LONG = 1000;
     /** Odd input could give a warning for every character there is. */
     private const WARNINGS = 100;
     /** The files dompdf looks for next to its font metrics, and OpenType. */
@@ -32,6 +37,8 @@ final class Engine
 
     /** @var array<string, ShapedText> the last used at the end */
     private array $shaped = [];
+    /** @var array<string, array<string, float>> widths of the words of long texts in em, by font and options */
+    private array $words = [];
     /** What the remembered texts add up to, in glyphs. */
     private int $weight = 0;
     /** @var array<string, Font> opened fonts by path */
@@ -152,6 +159,10 @@ final class Engine
             if ($this->expected !== [] && $options === $this->options && !isset($this->prepared[spl_object_id($font)])) {
                 $this->prepared[spl_object_id($font)] = true;
                 foreach ($this->expected as $expected) {
+                    // Long texts are measured by their words.
+                    if (\strlen($expected) > self::LONG) {
+                        continue;
+                    }
                     if ($expected !== $text && !isset($this->shaped[$prefix . $expected]) && $this->covers($font, $expected)) {
                         $texts[] = $expected;
                     }
@@ -191,7 +202,7 @@ final class Engine
     private function covers(Font $font, string $text): bool
     {
         foreach (Utf16::codePoints(Utf16::fromUtf8($text)) as $codePoint) {
-            if (!$font->has($codePoint) && !Script::isInvisible($codePoint)) {
+            if (!$font->shows($codePoint) && !Script::isInvisible($codePoint)) {
                 return false;
             }
         }
@@ -232,11 +243,32 @@ final class Engine
     /** The width of a text in points, with the spacing after its last character like dompdf. */
     public function width(string $text, Font $font, float $size, float $wordSpacing, float $letterSpacing): float
     {
+        if ($letterSpacing === 0.0 && \strlen($text) > self::LONG) {
+            return $this->widthOfWords(self::clean($text, $font), $font, $size, $wordSpacing);
+        }
         $line = $this->line($text, $font, $size, $wordSpacing, $letterSpacing);
         $last = $line->runs[\count($line->runs) - 1] ?? null;
         $end = $last === null || isset(Script::JOINING[$last->script]) ? 0.0 : $letterSpacing;
 
         return $line->width() * $size / 1000 + $end;
+    }
+
+    /** The same without kerning between words and spaces. */
+    private function widthOfWords(string $text, Font $font, float $size, float $wordSpacing): float
+    {
+        $key = spl_object_id($font) . "\0{$this->options->key}";
+        if (\count($this->words[$key] ?? []) > self::REMEMBERED) {
+            unset($this->words[$key]);
+        }
+        $known = &$this->words[$key];
+        $width = 0.0;
+        $words = explode(' ', $text);
+        foreach ($words as $word) {
+            $width += $known[$word] ??= $word === '' ? 0.0 : $this->shape($word, $font, $this->options)->width();
+        }
+        $space = $known[' '] ??= $this->shape(' ', $font, $this->options)->width();
+
+        return ($width + (\count($words) - 1) * $space) * $size / 1000 + (\count($words) - 1) * $wordSpacing;
     }
 
     /**

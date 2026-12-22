@@ -23,6 +23,8 @@ class JuktoCanvas extends CPDF
     private const WORD_BREAK = '/([^\S\xA0\x{202F}\x{2007}\n]+|\R|\-+|\xAD+)/u';
 
     private readonly Engine $engine;
+    /** @var array<string, array{name: string, variants: array<int|string, string>}> the fonts the engine knows */
+    private readonly array $families;
     private ?int $readDocument = null;
     /** The font that had the last character dompdf asked about. */
     private string $lastFont = '';
@@ -34,6 +36,7 @@ class JuktoCanvas extends CPDF
     {
         parent::__construct($paper, $orientation, $dompdf);
         $this->engine = Jukto::engine();
+        $this->families = Jukto::families();
         $this->_pdf = JuktoCpdf::adopt($this->_pdf, $this->engine);
         $this->addFamilies();
     }
@@ -46,22 +49,32 @@ class JuktoCanvas extends CPDF
     {
         /** @var FontMetrics|null $metrics not there yet while dompdf creates its first canvas */
         $metrics = $this->_dompdf->getFontMetrics();
-        $families = Jukto::families();
-        if ($metrics === null || $families === []) {
+        if ($metrics === null) {
             return;
         }
-        if (array_diff_key($families, $metrics->getFontFamilies()) !== []) {
-            \Closure::bind(static function (FontMetrics $metrics, array $families): void {
-                $metrics->fontFamilies = $families + $metrics->fontFamilies;
-            }, null, FontMetrics::class)($metrics, $families);
-            foreach (Jukto::changedVariants() as [$family, $variant, $path]) {
-                if ($metrics->getFont($family, $variant) !== $path) {
+        $known = $metrics->getFontFamilies();
+        $new = array_filter(
+            $this->families,
+            static fn (array $family, string $key): bool => ($known[$key] ?? null) !== $family['variants'],
+            ARRAY_FILTER_USE_BOTH,
+        );
+        if ($new === []) {
+            return;
+        }
+        $variants = array_map(static fn (array $family): array => $family['variants'], $new);
+        \Closure::bind(static function (FontMetrics $metrics, array $families): void {
+            $metrics->fontFamilies = $families + $metrics->fontFamilies;
+        }, null, FontMetrics::class)($metrics, $variants);
+        // dompdf looks a family up only once per process.
+        foreach ($new as ['name' => $name, 'variants' => $paths]) {
+            foreach ($paths as $variant => $path) {
+                if ($metrics->getFont($name, (string) $variant) !== $path) {
                     $this->engine->warn(\sprintf(
-                        'dompdf remembers another file for "%s" (%s) until this process ends; give the new font a'
-                        . ' family name of its own',
-                        $family,
-                        $variant,
+                        'dompdf remembers the font "%s" as it was before, until this process ends; give the new one'
+                        . ' a name of its own',
+                        $name,
                     ));
+                    break;
                 }
             }
         }
@@ -122,7 +135,7 @@ class JuktoCanvas extends CPDF
         $registered = $this->engine->registered($font);
         $supported = $registered === null
             ? parent::font_supports_char($font, $char)
-            : $registered->has($codePoint) || $codePoint === 0xAD;
+            : $registered->shows($codePoint) || $codePoint === 0xAD;
         if ($supported) {
             $this->lastFont = $font;
         }

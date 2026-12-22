@@ -82,6 +82,13 @@ final class HttpShaper implements Shaper
         foreach ($texts as $text) {
             $wide = Utf16::fromUtf8($text);
             $size = Utf16::length($wide);
+            if ($size > self::MAX_LENGTH) {
+                throw new ShaperException(\sprintf(
+                    'A line of text has %d characters, and the Jukto server takes %d at once',
+                    $size,
+                    self::MAX_LENGTH,
+                ));
+            }
             if ($batch !== [] && (\count($batch) === self::MAX_TEXTS || $length + $size > self::MAX_LENGTH)) {
                 array_push($out, ...$this->batch($batch, $common, $byId));
                 $batch = [];

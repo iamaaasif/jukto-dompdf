@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Jukto\Dompdf\Tests;
 
+use Jukto\Dompdf\Exception\JuktoException;
+use Jukto\Dompdf\Font\Font;
 use Jukto\Dompdf\Shaper\Glyph;
 use Jukto\Dompdf\Shaper\Shaper;
 use Jukto\Dompdf\Shaper\ShapingOptions;
 use Jukto\Dompdf\Tests\Support\Corpus;
+use Jukto\Dompdf\Tests\Support\CraftedFont;
 use Jukto\Dompdf\Text\Utf16;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
@@ -68,6 +71,30 @@ abstract class CorpusShaperTestCase extends TestCase
         self::assertSame([0xD55C], $shaped->missing);
         [$empty] = static::shaper()->shape([''], [$font], new ShapingOptions());
         self::assertSame([], $empty->runs);
+    }
+
+    public function testDoesNotMissWhatHarfBuzzMakesItself(): void
+    {
+        // Special spaces come from the normal one, and é from e and an accent.
+        $font = Corpus::font('Hind Siliguri');
+        self::assertFalse($font->has(0x2009) || $font->has(0x301));
+        $texts = ["মোট\u{2009}মূল্য", "৳\u{202F}১২", "ক\u{A0}খ"];
+        if (class_exists(\Normalizer::class)) {
+            $texts[] = "cafe\u{301}s";
+        }
+        foreach (static::shaper()->shape($texts, [$font], new ShapingOptions()) as $i => $line) {
+            self::assertSame([], $line->missing, $texts[$i]);
+        }
+    }
+
+    public function testRefusesAFontThatMultipliesItsGlyphs(): void
+    {
+        $data = (string) file_get_contents(Corpus::fontPath('Noto Sans'));
+        $glyph = Corpus::font('Noto Sans')->glyph(0x61);
+        $font = new Font(CraftedFont::multiplying($data, $glyph), 'Crafted');
+        $this->expectException(JuktoException::class);
+        $this->expectExceptionMessageMatches('/turns 1 characters into \d+ glyphs/');
+        static::shaper()->shape(['a'], [$font], new ShapingOptions());
     }
 
     public function testSubsetsToTheGlyphsAskedFor(): void

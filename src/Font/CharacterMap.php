@@ -18,13 +18,21 @@ final class CharacterMap
     private array $starts = [];
     /** @var list<int> */
     private array $ends = [];
-    /** @var list<\Closure(int): int> */
-    private array $glyphs = [];
+    /** @var list<int> glyph of the first character, or where the table has it */
+    private array $firsts = [];
+    /** @var list<int|null> what to add to a glyph from the table; `null` when the glyphs follow each other */
+    private array $deltas = [];
+    /** Bytes of a glyph in the table. */
+    private int $size = 2;
+    /** 0 when all characters of a range have the same glyph. */
+    private int $step = 1;
+    private int $mask = 0xFFFF;
+    private Bytes $table;
     private bool $symbol = false;
 
     public function __construct(string $data)
     {
-        $table = new Bytes($data);
+        $table = $this->table = new Bytes($data);
         $offsets = [];
         $count = $table->u16(2);
         for ($i = 0; $i < $count; $i++) {
@@ -41,12 +49,12 @@ final class CharacterMap
         }
     }
 
-    /** @param \Closure(int): int $glyph */
-    private function add(int $start, int $end, \Closure $glyph): void
+    private function add(int $start, int $end, int $first, ?int $delta = null): void
     {
         $this->starts[] = $start;
         $this->ends[] = $end;
-        $this->glyphs[] = $glyph;
+        $this->firsts[] = $first;
+        $this->deltas[] = $delta;
     }
 
     private function read(Bytes $table, int $at): void
@@ -63,31 +71,26 @@ final class CharacterMap
                 if ($start === 0xFFFF) {
                     continue;
                 }
-                $delta = $deltas[$i];
-                $range = $ranges[$i];
-                $this->add($start, $ends[$i], $range === 0
-                    ? static fn (int $cp): int => ($cp + $delta) & 0xFFFF
-                    : static function (int $cp) use ($table, $rangesAt, $i, $range, $start, $delta): int {
-                        $position = $rangesAt + $i * 2 + $range + ($cp - $start) * 2;
-                        $glyph = $position + 2 <= $table->length ? $table->u16($position) : 0;
-
-                        return $glyph === 0 ? 0 : ($glyph + $delta) & 0xFFFF;
-                    });
+                if ($ranges[$i] === 0) {
+                    $this->add($start, $ends[$i], $start + $deltas[$i]);
+                } else {
+                    $this->add($start, $ends[$i], $rangesAt + $i * 2 + $ranges[$i], $deltas[$i]);
+                }
             }
         } elseif ($format === 12 || $format === 13) {
+            $this->step = $format === 12 ? 1 : 0;
+            $this->mask = 0xFFFFFFFF;
             $count = $table->u32($at + 12);
             $groups = $table->u32s($at + 16, $count * 3);
             for ($i = 0; $i < $count * 3; $i += 3) {
-                [$start, $glyph] = [$groups[$i], $groups[$i + 2]];
-                $step = $format === 12 ? 1 : 0;
-                $this->add($start, $groups[$i + 1], static fn (int $cp): int => $glyph + ($cp - $start) * $step);
+                $this->add($groups[$i], $groups[$i + 1], $groups[$i + 2]);
             }
         } elseif ($format === 6) {
             $start = $table->u16($at + 6);
-            $glyphs = $table->u16s($at + 10, $table->u16($at + 8));
-            $this->add($start, $start + \count($glyphs) - 1, static fn (int $cp): int => $glyphs[$cp - $start]);
+            $this->add($start, $start + $table->u16($at + 8) - 1, $at + 10, 0);
         } elseif ($format === 0) {
-            $this->add(0, 255, static fn (int $cp): int => $table->u8($at + 6 + $cp));
+            $this->size = 1;
+            $this->add(0, 255, $at + 6, 0);
         }
     }
 
@@ -116,6 +119,17 @@ final class CharacterMap
             return 0;
         }
 
-        return $this->glyphs[$low]($codePoint);
+        $offset = $codePoint - $this->starts[$low];
+        $delta = $this->deltas[$low];
+        if ($delta === null) {
+            return ($this->firsts[$low] + $offset * $this->step) & $this->mask;
+        }
+        $position = $this->firsts[$low] + $offset * $this->size;
+        if ($position + $this->size > $this->table->length) {
+            return 0;
+        }
+        $glyph = $this->size === 1 ? $this->table->u8($position) : $this->table->u16($position);
+
+        return $glyph === 0 ? 0 : ($glyph + $delta) & 0xFFFF;
     }
 }

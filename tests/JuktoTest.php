@@ -75,7 +75,7 @@ final class JuktoTest extends TestCase
             ['Noto Sans Bengali', 'Noto Serif Bengali', 'Hind Siliguri'],
         );
         Jukto::configure(['fonts' => ['Variants' => ['300' => $sans, 'normal' => $hind, 'bold' => $serif]]]);
-        $family = Jukto::families()['variants'];
+        $family = Jukto::families()['variants']['variants'];
         self::assertCount(18, $family);
         $expected = [
             100 => $sans, 200 => $sans, 300 => $sans, 'normal' => $hind, 500 => $hind,

@@ -79,6 +79,13 @@ final class HttpShaperTest extends CorpusShaperTestCase
         self::assertCount(2, self::shaper()->shape([$long, $long], [Corpus::font('Noto Sans Bengali')], new ShapingOptions()));
     }
 
+    public function testExplainsTheLimitForOneText(): void
+    {
+        $this->expectException(ShaperException::class);
+        $this->expectExceptionMessage('100001 characters');
+        self::shaper()->shape([str_repeat('ক', 100_001)], [Corpus::font('Noto Sans Bengali')], new ShapingOptions());
+    }
+
     private static function fake(string $how, float $timeout = 5.0): HttpShaper
     {
         if (self::$fake === null) {

@@ -50,14 +50,14 @@ final class Jukto
     private static array $settings = self::DEFAULTS;
     /** @var array<string, array{file: string, name: string, index: int}> by the path dompdf knows a font by */
     private static array $files = [];
-    /** @var array<string, array<int|string, string>> paths by variant and lower-case family name */
+    /** @var array<string, array{name: string, variants: array<int|string, string>}> by lower-case name */
     private static array $families = [];
     private static ?Engine $engine = null;
-    /** @var array<string, array<int|string, string>> every family of this process, with its first files */
-    private static array $history = [];
 
     /**
-     * Sets the options for every dompdf instance created afterwards.
+     * Sets the options for every dompdf instance created afterwards. Call it
+     * once per process if you can: dompdf remembers fonts and the widths of
+     * words until the process ends.
      *
      * - `shaper`: `ffi`, `http` or `auto` (FFI if it works, else the server)
      * - `server`: address of a Jukto server, for example `http://127.0.0.1:8787`
@@ -102,15 +102,15 @@ final class Jukto
         }
         $settings = $options + self::DEFAULTS;
         self::check($settings);
-        [$files, $families] = self::readFonts($settings['fonts']);
+        // dompdf remembers widths by path, and these options change them.
+        $shaping = [$settings['language'], $settings['features']];
+        $suffix = $shaping === ['und', []] ? '' : '~' . substr(hash('sha256', serialize($shaping)), 0, 8);
+        [$files, $families] = self::readFonts($settings['fonts'], $suffix);
 
         self::$settings = $settings;
         // dompdf remembers paths, so the files of earlier calls stay available.
         self::$files = $files + self::$files;
         self::$families = $families;
-        foreach ($families as $family => $variants) {
-            self::$history[$family] ??= $variants;
-        }
         self::$engine = null;
         // dompdf looks the backend up without autoloading.
         class_exists(JuktoCanvas::class);
@@ -160,10 +160,10 @@ final class Jukto
     /**
      * @return array{
      *     array<string, array{file: string, name: string, index: int}>,
-     *     array<string, array<int|string, string>>,
+     *     array<string, array{name: string, variants: array<int|string, string>}>,
      * }
      */
-    private static function readFonts(mixed $fonts): array
+    private static function readFonts(mixed $fonts, string $suffix): array
     {
         if (!\is_array($fonts)) {
             throw self::bad('"fonts" must be an array of font files by family name');
@@ -186,14 +186,14 @@ final class Jukto
                 if ($real === false || !is_file($real)) {
                     throw self::bad(\sprintf('The font file "%s" of "%s" does not exist', $file, $family));
                 }
-                $path = $real . ($index === 0 ? '' : "#$index");
+                $path = $real . ($index === 0 ? '' : "#$index") . $suffix;
                 $files[$path] = ['file' => $real, 'name' => $family, 'index' => $index];
                 $given[] = [...self::variant((string) $variant, $family), $path];
             }
             if ($given === []) {
                 throw self::bad(\sprintf('Font "%s" has no files', $family));
             }
-            $families[mb_strtolower($family, 'UTF-8')] = self::fillVariants($given);
+            $families[mb_strtolower($family, 'UTF-8')] = ['name' => $family, 'variants' => self::fillVariants($given)];
         }
 
         return [$files, $families];
@@ -260,32 +260,11 @@ final class Jukto
      *
      * @internal
      *
-     * @return array<string, array<int|string, string>>
+     * @return array<string, array{name: string, variants: array<int|string, string>}> by lower-case name
      */
     public static function families(): array
     {
         return self::$families;
-    }
-
-    /**
-     * Variants that had another file in an earlier call. dompdf looks a family
-     * up only once per process.
-     *
-     * @internal
-     *
-     * @return list<array{string, string, string}> family as configured, variant and path
-     */
-    public static function changedVariants(): array
-    {
-        $changed = [];
-        foreach (self::$families as $family => $variants) {
-            foreach (array_diff_assoc($variants, self::$history[$family]) as $variant => $path) {
-                // dompdf's memory depends on upper and lower case.
-                $changed[] = [self::$files[$path]['name'], (string) $variant, $path];
-            }
-        }
-
-        return $changed;
     }
 
     /** @internal */

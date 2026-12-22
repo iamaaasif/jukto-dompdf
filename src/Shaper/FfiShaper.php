@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jukto\Dompdf\Shaper;
 
+use Jukto\Dompdf\Exception\FontException;
 use Jukto\Dompdf\Exception\ShaperException;
 use Jukto\Dompdf\Font\Font;
 use Jukto\Dompdf\Text\Itemizer;
@@ -29,6 +30,8 @@ final class FfiShaper implements Shaper
     private const LEFT_TO_RIGHT = 4;
     private const RIGHT_TO_LEFT = 5;
     private const MEMORY_READONLY = 1;
+    /** Glyphs a font may make of one character. A crafted one could fill the memory. */
+    private const MAX_EXPANSION = 8;
 
     /** NO_HINTING | RETAIN_GIDS | NOTDEF_OUTLINE */
     private const SUBSET_FLAGS = 0x1 | 0x2 | 0x40;
@@ -187,11 +190,11 @@ final class FfiShaper implements Shaper
         }
         $hb->hb_shape($this->open($run->font)['font'], $buffer, $features, $count);
 
-        return new GlyphRun($run->font, $run->start, $run->end, $run->script, $rtl, $this->glyphs($from));
+        return new GlyphRun($run->font, $run->start, $run->end, $run->script, $rtl, $this->glyphs($from, $run));
     }
 
     /** @return list<Glyph> what is in the buffer */
-    private function glyphs(int $offset): array
+    private function glyphs(int $offset, TextRun $run): array
     {
         $length = $this->hb->new('unsigned int');
         \assert($length !== null);
@@ -200,6 +203,15 @@ final class FfiShaper implements Shaper
         $count = max(0, (int) $length->cdata);
         if ($count === 0) {
             return [];
+        }
+        $characters = $run->end - $run->start;
+        if ($count > $characters * self::MAX_EXPANSION + 64) {
+            throw new FontException(\sprintf(
+                'Font "%s" cannot be used: it turns %d characters into %d glyphs',
+                $run->font->name,
+                $characters,
+                $count,
+            ));
         }
         // Both are arrays of structures of five 32-bit numbers.
         /** @var array<int, int> $info */

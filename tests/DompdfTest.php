@@ -163,7 +163,65 @@ final class DompdfTest extends TestCase
         $this->configure(['fonts' => ['Changing' => Corpus::fontPath('Tiro Bangla')]]);
         $pdf = (string) $this->dompdf($html)->output();
         self::assertSame('লেখা', Pdf::words($pdf));
-        self::assertStringContainsString('dompdf remembers another file for "Changing" (normal)', $this->warnings[0]);
+        self::assertStringContainsString('dompdf remembers the font "Changing" as it was before', $this->warnings[0]);
+    }
+
+    public function testConfiguredFontsReplaceThoseThatDompdfKnows(): void
+    {
+        // A family of dompdf's own, and one that an earlier @font-face left behind.
+        file_put_contents("$this->fontDirectory/installed-fonts.json", json_encode(['left behind' => ['normal' => 'nowhere']]));
+        $file = Corpus::fontPath(self::BANGLA);
+        $this->configure(['fonts' => ['DejaVu Serif' => $file, 'Left Behind' => $file]]);
+        $pdf = (string) $this->dompdf(self::page(
+            "<p style=\"font-family: 'DejaVu Serif'\">ক্ষুদ্র <b>মোটা</b></p><h1>শিরোনাম</h1>",
+            "body { font-family: 'Left Behind' }",
+        ))->output();
+        self::assertSame('ক্ষুদ্র মোটা শিরোনাম', Pdf::words($pdf));
+        self::assertStringNotContainsString('DejaVu', Pdf::fonts($pdf));
+        self::assertSame([], $this->warnings);
+    }
+
+    public function testCanBeConfiguredAgainWhileADocumentExists(): void
+    {
+        $this->configure();
+        $dompdf = new Dompdf(new Options([
+            'pdfBackend' => JuktoCanvas::class,
+            'fontDir' => $this->fontDirectory,
+            'fontCache' => $this->fontDirectory,
+        ]));
+        $dompdf->loadHtml(self::page('<p>ক্ষুদ্র</p>'), 'UTF-8');
+        $this->configure(['fonts' => ['Another' => Corpus::fontPath('Tiro Bangla')]]);
+        $dompdf->render();
+        $pdf = (string) $dompdf->output();
+        self::assertSame('ক্ষুদ্র', Pdf::words($pdf));
+        self::assertStringContainsString('NotoSansBengali', Pdf::fonts($pdf));
+    }
+
+    public function testMeasuresAgainWhenTheFeaturesChange(): void
+    {
+        $width = function (string $name, array $features): float {
+            $this->configure(['fonts' => [$name => Corpus::fontPath('Noto Sans')], 'features' => $features]);
+            $metrics = $this->dompdf("<p style=\"font-family: '$name'\">AVAVAV To</p>")->getFontMetrics();
+
+            return $metrics->getTextWidth('AVAVAV To', (string) $metrics->getFont($name), 40.0);
+        };
+        $kerned = $width('Kerned', []);
+        self::assertGreaterThan($kerned + 5, $width('Not kerned', ['kern' => false]));
+        self::assertSame([], $this->warnings);
+        $width('Kerned', ['kern' => false]);
+        self::assertStringContainsString('dompdf remembers the font "Kerned"', $this->warnings[0]);
+    }
+
+    public function testDrawsVeryLongParagraphsInReasonableTime(): void
+    {
+        $this->configure();
+        $text = trim(str_repeat('আমাদের প্রতিষ্ঠানের বার্ষিক প্রতিবেদন প্রকাশিত হয়েছে। ', 900));
+        $start = microtime(true);
+        $dompdf = $this->dompdf(self::page("<p style=\"font-size: 10pt\">$text</p>"));
+        self::assertGreaterThan(5, $dompdf->getCanvas()->get_page_count());
+        self::assertSame($text, Pdf::words((string) $dompdf->output()));
+        // It took more than 20 seconds when dompdf measured all the rest for every line.
+        self::assertLessThan(12.0, microtime(true) - $start);
     }
 
     public function testDrawsFontsThatDompdfLoadedItself(): void

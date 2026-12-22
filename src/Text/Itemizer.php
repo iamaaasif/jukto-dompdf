@@ -60,26 +60,56 @@ final class Itemizer
         // Invisible characters and spaces do not justify a font switch.
         if ($previous !== null) {
             $isSpace = \count($visible) === 1 && Characters::isSeparator($visible[0]);
-            if ($visible === [] || ($isSpace && $previous->has($visible[0]))) {
+            if ($visible === [] || ($isSpace && $previous->shows($visible[0]))) {
                 return $previous;
             }
         }
         foreach ($fonts as $font) {
-            foreach ($visible as $codePoint) {
-                if (!$font->has($codePoint)) {
-                    continue 2;
-                }
+            if (self::showsAll($font, $visible)) {
+                return $font;
             }
-
-            return $font;
         }
         foreach ($fonts as $font) {
-            if ($font->has($visible[0])) {
+            if ($font->shows($visible[0])) {
                 return $font;
             }
         }
 
         return $fonts[0];
+    }
+
+    /**
+     * Whether a font has all of the characters. HarfBuzz joins a letter and
+     * its accent, or takes them apart, as the font needs.
+     *
+     * @param list<int> $visible
+     */
+    private static function showsAll(Font $font, array $visible): bool
+    {
+        $all = static function (array $codePoints) use ($font): bool {
+            foreach ($codePoints as $codePoint) {
+                if (!$font->shows($codePoint)) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+        if ($all($visible)) {
+            return true;
+        }
+        if (!class_exists(\Normalizer::class)) {
+            return false;
+        }
+        $text = implode('', array_map(static fn (int $codePoint): string => mb_chr($codePoint, 'UTF-8'), $visible));
+        foreach ([\Normalizer::FORM_C, \Normalizer::FORM_D] as $form) {
+            $other = \Normalizer::normalize($text, $form);
+            if (\is_string($other) && $all(array_map(mb_ord(...), mb_str_split($other, 1, 'UTF-8')))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -114,9 +144,11 @@ final class Itemizer
                 }
             }
             $font = self::font($visible, $fonts, $font);
-            foreach ($visible as $codePoint) {
-                if (!$font->has($codePoint)) {
-                    $missing[$codePoint] = $codePoint;
+            if (!self::showsAll($font, $visible)) {
+                foreach ($visible as $codePoint) {
+                    if (!$font->shows($codePoint)) {
+                        $missing[$codePoint] = $codePoint;
+                    }
                 }
             }
             $level = $levels[$start] ?? 0;

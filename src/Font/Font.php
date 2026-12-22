@@ -6,6 +6,7 @@ namespace Jukto\Dompdf\Font;
 
 use Jukto\Dompdf\Exception\DamagedFontException;
 use Jukto\Dompdf\Exception\FontException;
+use Jukto\Dompdf\Text\Characters;
 
 /**
  * A font file: metrics, coverage and embedding rights.
@@ -233,6 +234,17 @@ final class Font
     }
 
     /** Whether the font has a glyph for this character. */
+    /**
+     * Whether text with a character can be drawn. HarfBuzz makes all spaces
+     * from U+0020, and U+2011 from U+2010.
+     */
+    public function shows(int $codePoint): bool
+    {
+        return $this->has($codePoint)
+            || ($codePoint === 0x2011 && $this->has(0x2010))
+            || ($codePoint !== 0x20 && Characters::isSeparator($codePoint) && $this->has(0x20));
+    }
+
     public function has(int $codePoint): bool
     {
         return $this->coverage[$codePoint] ??= $this->map->glyph($codePoint) !== 0;
