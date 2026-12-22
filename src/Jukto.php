@@ -186,8 +186,10 @@ final class Jukto
                 if ($real === false || !is_file($real)) {
                     throw self::bad(\sprintf('The font file "%s" of "%s" does not exist', $file, $family));
                 }
-                $path = $real . ($index === 0 ? '' : "#$index") . $suffix;
-                $files[$path] = ['file' => $real, 'name' => $family, 'index' => $index];
+                $plain = $real . ($index === 0 ? '' : "#$index");
+                $path = $plain . $suffix;
+                // The plain path is for programs that draw on the canvas themselves.
+                $files[$path] = $files[$plain] = ['file' => $real, 'name' => $family, 'index' => $index];
                 $given[] = [...self::variant((string) $variant, $family), $path];
             }
             if ($given === []) {

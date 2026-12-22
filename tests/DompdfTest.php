@@ -212,6 +212,16 @@ final class DompdfTest extends TestCase
         self::assertStringContainsString('dompdf remembers the font "Kerned"', $this->warnings[0]);
     }
 
+    public function testTakesTheFileOfAConfiguredFontOnTheCanvas(): void
+    {
+        $this->configure(['language' => 'bn', 'features' => ['kern' => true]]);
+        $canvas = $this->dompdf(self::page('<p>প্রথম</p>'))->getCanvas();
+        $path = (string) realpath(Corpus::fontPath(self::BANGLA));
+        self::assertGreaterThan(10, $canvas->get_text_width('ক্ষুদ্র', $path, 12));
+        $canvas->text(50, 200, 'ক্ষুদ্র', $path, 12);
+        self::assertSame('প্রথম ক্ষুদ্র', Pdf::words((string) $canvas->output()));
+    }
+
     public function testDrawsVeryLongParagraphsInReasonableTime(): void
     {
         $this->configure();
