@@ -23,13 +23,17 @@ final class Engine
 {
     private const SOFT_HYPHEN = "\u{AD}";
     private const HYPHEN = "\u{2010}";
-    /** How many shaped texts to remember. */
-    private const REMEMBERED = 10_000;
+    /** How many glyphs of shaped texts to remember; 100,000 take about 15 MB. */
+    private const REMEMBERED = 100_000;
+    /** Odd input could give a warning for every character there is. */
+    private const WARNINGS = 100;
     /** The files dompdf looks for next to its font metrics, and OpenType. */
     private const EXTENSIONS = ['ttf', 'TTF', 'otf', 'OTF'];
 
     /** @var array<string, ShapedText> the last used at the end */
     private array $shaped = [];
+    /** What the remembered texts add up to, in glyphs. */
+    private int $weight = 0;
     /** @var array<string, Font> opened fonts by path */
     private array $registered = [];
     /** @var array<string, array{file: string, trueType: bool, font: ?Font}|false> fonts dompdf loads itself */
@@ -59,13 +63,15 @@ final class Engine
         $this->withoutLigatures = $options->withoutLigatures();
     }
 
-    /** Reports a problem once. */
+    /** Reports a problem once, and no more than {@see self::WARNINGS} different ones. */
     public function warn(string $message): void
     {
-        if (!isset($this->warned[$message])) {
-            $this->warned[$message] = true;
-            ($this->onWarning)($message);
+        $count = \count($this->warned);
+        if ($count > self::WARNINGS || isset($this->warned[$message])) {
+            return;
         }
+        $this->warned[$message] = true;
+        ($this->onWarning)($count < self::WARNINGS ? $message : 'Jukto gives no further warnings in this process');
     }
 
     /** A font registered with {@see Jukto::configure()}, given the path dompdf knows it by. */
@@ -154,17 +160,32 @@ final class Engine
             $results = $this->shaper->shape($texts, [$font], $options);
             foreach (\array_slice($texts, 1) as $i => $extra) {
                 $this->shaped[$prefix . $extra] = $results[$i + 1];
+                $this->weight += self::weigh($results[$i + 1]);
             }
             $shaped = $results[0];
+            $this->weight += self::weigh($shaped);
         } else {
             unset($this->shaped[$key]);
         }
         $this->shaped[$key] = $shaped;
-        while (\count($this->shaped) > self::REMEMBERED) {
-            unset($this->shaped[array_key_first($this->shaped)]);
+        while ($this->weight > self::REMEMBERED && \count($this->shaped) > 1) {
+            $oldest = array_key_first($this->shaped);
+            $this->weight -= self::weigh($this->shaped[$oldest]);
+            unset($this->shaped[$oldest]);
         }
 
         return $shaped;
+    }
+
+    /** What a text costs to remember, in glyphs. */
+    private static function weigh(ShapedText $text): int
+    {
+        $weight = 8;
+        foreach ($text->runs as $run) {
+            $weight += \count($run->glyphs);
+        }
+
+        return $weight;
     }
 
     private function covers(Font $font, string $text): bool

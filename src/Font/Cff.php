@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jukto\Dompdf\Font;
 
+use Jukto\Dompdf\Exception\DamagedFontException;
+
 /**
  * Reads the little of a CFF table that PDF needs: the CID of every glyph in a
  * CID-keyed font (Adobe Technical Note 5176). A port of `cff.ts` in @jukto/core.
@@ -56,7 +58,7 @@ final class Cff
             }
 
             return $cids;
-        } catch (\OutOfRangeException) {
+        } catch (DamagedFontException) {
             return null;
         }
     }
@@ -74,7 +76,7 @@ final class Cff
         }
         $size = $cff->u8($at + 2);
         if ($size < 1 || $size > 4) {
-            throw new \OutOfRangeException('Bad offset size');
+            throw new DamagedFontException('The font is damaged: bad offset size');
         }
         $offset = static function (int $i) use ($cff, $at, $size): int {
             $value = 0;

@@ -11,6 +11,8 @@ use Jukto\Dompdf\Font\Font;
 use Jukto\Dompdf\Jukto;
 use Jukto\Dompdf\JuktoCanvas;
 use Jukto\Dompdf\Shaper\FfiShaper;
+use Jukto\Dompdf\Shaper\Glyph;
+use Jukto\Dompdf\Shaper\GlyphRun;
 use Jukto\Dompdf\Shaper\ShapedText;
 use Jukto\Dompdf\Shaper\Shaper;
 use Jukto\Dompdf\Shaper\ShapingOptions;
@@ -190,6 +192,63 @@ final class JuktoTest extends TestCase
         self::assertNull($engine->subset($font, [1]));
         self::assertCount(1, $warnings);
         self::assertStringContainsString('libharfbuzz-subset is not installed', $warnings[0]);
+    }
+
+    public function testStopsWarningBeforeItFloodsTheLog(): void
+    {
+        $warnings = [];
+        $engine = self::engine(null, $warnings);
+        for ($i = 0; $i < 500; $i++) {
+            $engine->warn("Message $i");
+            $engine->warn("Message $i");
+        }
+        self::assertCount(101, $warnings);
+        self::assertSame('Message 99', $warnings[99]);
+        self::assertStringContainsString('no further warnings', $warnings[100]);
+    }
+
+    public function testForgetsLongTextsBeforeTheyFillTheMemory(): void
+    {
+        $font = Corpus::font('Noto Sans Bengali');
+        $glyphs = array_fill(0, 1000, new Glyph(1, 0, 500, 0, 0));
+        $shaper = new class ($font, $glyphs) implements Shaper {
+            /** @var list<string> */
+            public array $requests = [];
+
+            /** @param list<Glyph> $glyphs */
+            public function __construct(private readonly Font $font, private readonly array $glyphs)
+            {
+            }
+
+            public function shape(array $texts, array $fonts, ShapingOptions $options): array
+            {
+                array_push($this->requests, ...$texts);
+
+                return array_map(fn (string $text): ShapedText => new ShapedText($text, [
+                    new GlyphRun($this->font, 0, 1, 'Beng', false, $this->glyphs),
+                ]), $texts);
+            }
+
+            public function subset(Font $font, array $glyphs): ?string
+            {
+                return null;
+            }
+
+            public function prefersBatches(): bool
+            {
+                return false;
+            }
+        };
+        $engine = self::engine($shaper);
+        for ($i = 0; $i < 300; $i++) {
+            $engine->width("text $i", $font, 10, 0, 0);
+            $engine->width('often used', $font, 10, 0, 0);
+        }
+        self::assertCount(301, $shaper->requests);
+        $engine->width('text 299', $font, 10, 0, 0);
+        self::assertCount(301, $shaper->requests);
+        $engine->width('text 0', $font, 10, 0, 0);
+        self::assertCount(302, $shaper->requests);
     }
 
     /** @return array<string, array{string, string}> */

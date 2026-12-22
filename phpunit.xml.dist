@@ -8,6 +8,10 @@
          failOnNotice="true"
          failOnWarning="true"
          beStrictAboutOutputDuringTests="true">
+  <php>
+    <!-- For the fuzz tests: dompdf keeps the width of every word it has seen. -->
+    <ini name="memory_limit" value="1G"/>
+  </php>
   <testsuites>
     <testsuite name="jukto">
       <directory>tests</directory>

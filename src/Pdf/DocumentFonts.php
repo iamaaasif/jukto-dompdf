@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jukto\Dompdf\Pdf;
 
+use Jukto\Dompdf\Exception\DamagedFontException;
 use Jukto\Dompdf\Exception\FontException;
 use Jukto\Dompdf\Font\Bytes;
 use Jukto\Dompdf\Font\Font;
@@ -89,7 +90,12 @@ final class DocumentFonts
             $firstComposite = 0;
             $box = $font->box;
             if ($usage->composites !== []) {
-                [$file, $firstComposite, $box] = TrueTypeComposites::add($file, $usage->composites);
+                try {
+                    [$file, $firstComposite, $box] = TrueTypeComposites::add($file, $usage->composites);
+                } catch (DamagedFontException $error) {
+                    $message = \sprintf('Font "%s" cannot be embedded: its outlines are damaged', $font->name);
+                    throw new FontException($message, 0, $error);
+                }
             }
             array_push($out, ...$builder->shared($font, $id, $baseFont, $file, $box));
             foreach ($usage->resources as $i => $table) {

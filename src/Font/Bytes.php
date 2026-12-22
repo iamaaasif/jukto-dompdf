@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jukto\Dompdf\Font;
 
+use Jukto\Dompdf\Exception\DamagedFontException;
+
 /**
  * Big-endian numbers in a binary string. Reading past the end throws, so a
  * damaged font cannot go unnoticed.
@@ -22,7 +24,7 @@ final class Bytes
     private function check(int $at, int $size): void
     {
         if ($at < 0 || $size < 0 || $at + $size > $this->length) {
-            throw new \OutOfRangeException('The data is cut short');
+            throw new DamagedFontException('The font is damaged: its data ends too early');
         }
     }
 

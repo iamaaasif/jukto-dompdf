@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jukto\Dompdf\Font;
 
+use Jukto\Dompdf\Exception\DamagedFontException;
 use Jukto\Dompdf\Exception\FontException;
 
 /**
@@ -111,7 +112,7 @@ final class Font
             $this->postScriptName = self::pdfSafe(self::readName(new Bytes($this->table('name'))))
                 ?: self::pdfSafe($name)
                 ?: 'JuktoFont';
-        } catch (\OutOfRangeException $error) {
+        } catch (DamagedFontException $error) {
             throw new FontException(\sprintf('Font "%s" cannot be used: the file is damaged', $name), 0, $error);
         }
     }
