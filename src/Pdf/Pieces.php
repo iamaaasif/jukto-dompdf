@@ -65,10 +65,11 @@ final class Pieces
         }
         $origin = $this->pens[$first];
         $parts = [];
-        for ($i = $first; $i <= $last; $i++) {
+        $i = $first;
+        do {
             $glyph = $this->run->glyphs[$i];
             $parts[] = new GlyphPart($glyph->id, Number::round($this->pens[$i] - $origin + $glyph->x), $glyph->y);
-        }
+        } while (++$i <= $last);
 
         return new Piece($copied, $origin, 0, $parts);
     }
@@ -78,13 +79,12 @@ final class Pieces
     {
         $run = $this->run;
         $groups = [];
-        foreach (TextMap::clusters($run->glyphs, $run->start, $run->end, false) as $cluster) {
+        foreach (TextMap::clusters($run->glyphs, $run->start, $run->end, false) as [$first, $last, $from, $to]) {
             $previous = \count($groups) - 1;
-            if ($previous >= 0 && self::startsWithMark(Utf16::slice($text, $cluster[2], $cluster[3]))) {
-                $groups[$previous][1] = $cluster[1];
-                $groups[$previous][3] = $cluster[3];
+            if ($previous >= 0 && self::startsWithMark(Utf16::slice($text, $from, $to))) {
+                $groups[$previous] = [$groups[$previous][0], $last, $groups[$previous][2], $to];
             } else {
-                $groups[] = $cluster;
+                $groups[] = [$first, $last, $from, $to];
             }
         }
         $out = [];

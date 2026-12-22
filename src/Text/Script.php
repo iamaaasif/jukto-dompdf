@@ -104,6 +104,22 @@ final class Script
             || ($cp >= 0xE0000 && $cp <= 0xE0FFF);
     }
 
+    /** Whether text has nothing but joiners and other characters that draw nothing. */
+    public static function isBlank(string $utf8): bool
+    {
+        // Most text starts with something visible.
+        if ($utf8 === '' || $utf8[0] >= ' ' && $utf8[0] < "\x7F") {
+            return false;
+        }
+        foreach (Utf16::codePoints(Utf16::fromUtf8($utf8)) as $codePoint) {
+            if (!self::isInvisible($codePoint) || $codePoint === 0xAD) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * Offsets where a user-perceived character starts. Marks, joiners and
      * consonants joined by a virama (ক্ষু) stay with what comes before them.

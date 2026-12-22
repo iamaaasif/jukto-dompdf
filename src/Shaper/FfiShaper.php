@@ -60,9 +60,12 @@ final class FfiShaper implements Shaper
 
     public function __destruct()
     {
-        if (isset($this->buffer)) {
-            $this->hb->hb_buffer_destroy($this->buffer);
+        foreach ($this->opened as ['font' => $font, 'face' => $face, 'blob' => $blob]) {
+            $this->hb->hb_font_destroy($font);
+            $this->hb->hb_face_destroy($face);
+            $this->hb->hb_blob_destroy($blob);
         }
+        $this->hb->hb_buffer_destroy($this->buffer);
     }
 
     /** Calls a function that returns a pointer. */
@@ -116,7 +119,6 @@ final class FfiShaper implements Shaper
             $data = $this->copy($font->data());
             $blob = $this->call('hb_blob_create', $data, \strlen($font->data()), self::MEMORY_READONLY, null, null);
             $face = $this->call('hb_face_create', $blob, $font->index);
-            // The objects stay until the process ends, like the font itself.
             $this->opened[$font] = [
                 'font' => $this->call('hb_font_create', $face),
                 'face' => $face,
@@ -195,7 +197,7 @@ final class FfiShaper implements Shaper
         \assert($length !== null);
         $infos = $this->hb->hb_buffer_get_glyph_infos($this->buffer, \FFI::addr($length));
         $positions = $this->hb->hb_buffer_get_glyph_positions($this->buffer, null);
-        $count = $length->cdata;
+        $count = max(0, (int) $length->cdata);
         if ($count === 0) {
             return [];
         }
@@ -246,13 +248,8 @@ final class FfiShaper implements Shaper
                 $this->hb->hb_set_add($drop, self::tag($tag));
             }
             $library->hb_subset_input_set_flags($input, self::SUBSET_FLAGS);
-            foreach ($font->axes as $axis) {
-                \assert($pinning !== null);
-                $pinning->hb_subset_input_pin_axis_to_default(
-                    $pinning->cast('hb_subset_input_t *', $input),
-                    $pinning->cast('hb_face_t *', $face),
-                    self::tag($axis),
-                );
+            if ($pinning !== null) {
+                $this->pinAxes($pinning, $input, $face, $font->axes);
             }
             $result = $library->hb_subset_or_fail($library->cast('hb_face_t *', $face), $input);
             if ($result === null) {
@@ -263,7 +260,7 @@ final class FfiShaper implements Shaper
             \assert($length !== null);
             $data = $this->hb->hb_blob_get_data($output, \FFI::addr($length));
 
-            return \FFI::string($data, $length->cdata);
+            return \FFI::string($data, max(0, (int) $length->cdata));
         } finally {
             if ($output !== null) {
                 $this->hb->hb_blob_destroy($output);
@@ -272,6 +269,22 @@ final class FfiShaper implements Shaper
                 $this->hb->hb_face_destroy($this->cast('hb_face_t *', $result));
             }
             $library->hb_subset_input_destroy($input);
+        }
+    }
+
+    /**
+     * Makes a variable font an ordinary one, with the default shapes.
+     *
+     * @param list<string> $axes
+     */
+    private function pinAxes(\FFI $library, \FFI\CData $input, \FFI\CData $face, array $axes): void
+    {
+        foreach ($axes as $axis) {
+            $library->hb_subset_input_pin_axis_to_default(
+                $library->cast('hb_subset_input_t *', $input),
+                $library->cast('hb_face_t *', $face),
+                self::tag($axis),
+            );
         }
     }
 

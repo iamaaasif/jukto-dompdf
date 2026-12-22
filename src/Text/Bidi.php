@@ -83,7 +83,7 @@ final class Bidi
 
     /**
      * @param list<int> $codePoints
-     * @param string    $direction `auto`, `ltr` or `rtl`
+     * @param string    $direction  `auto`, `ltr` or `rtl`
      *
      * @return array{list<int>, int} the level of every code point, and the paragraph's own
      */
@@ -127,7 +127,7 @@ final class Bidi
             }
         }
 
-        return [$levels, $base];
+        return [array_values($levels), $base];
     }
 
     /**
@@ -267,7 +267,7 @@ final class Bidi
             }
         }
 
-        return [$levels, $types];
+        return [array_values($levels), array_values($types)];
     }
 
     /**
@@ -360,7 +360,6 @@ final class Bidi
         }
         $sos = (max($level, $before) & 1) === 1 ? 'R' : 'L';
         $eos = (max($level, $after) & 1) === 1 ? 'R' : 'L';
-        /** @var list<string> $t */
         $t = array_map(static fn (int $i): string => $types[$i], $run);
 
         // W1 to W3.
@@ -453,10 +452,10 @@ final class Bidi
     /**
      * Rule N0: paired brackets take the direction of what they enclose.
      *
-     * @param list<int>    $run
-     * @param list<int>    $codePoints
-     * @param list<string> $original
-     * @param list<string> $t
+     * @param list<int>          $run
+     * @param list<int>          $codePoints
+     * @param list<string>       $original
+     * @param array<int, string> $t          by position in the run
      */
     private static function resolveBrackets(
         array $run,

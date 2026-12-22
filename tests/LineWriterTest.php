@@ -7,11 +7,7 @@ namespace Jukto\Dompdf\Tests;
 use Jukto\Dompdf\Font\Font;
 use Jukto\Dompdf\Pdf\FontUsage;
 use Jukto\Dompdf\Pdf\LineWriter;
-use Jukto\Dompdf\Shaper\Glyph;
-use Jukto\Dompdf\Shaper\GlyphRun;
-use Jukto\Dompdf\Shaper\ShapedText;
 use Jukto\Dompdf\Tests\Support\Corpus;
-use Jukto\Dompdf\Text\Utf16;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
 
@@ -34,15 +30,7 @@ final class LineWriterTest extends TestCase
 
         $operators = '';
         foreach ($expected['lines'] as $line) {
-            $runs = array_map(static fn (array $run): GlyphRun => new GlyphRun(
-                Corpus::font($run['font']),
-                $run['start'],
-                $run['end'],
-                $run['script'],
-                $run['rtl'],
-                array_map(static fn (array $glyph): Glyph => new Glyph(...$glyph), $run['glyphs']),
-            ), $line['runs']);
-            $shaped = new ShapedText(Utf16::fromUtf8($line['text']), $runs);
+            $shaped = Corpus::shaped($line);
             $operators .= LineWriter::write($shaped, 40 + $line['x'], 270 + $line['y'], $size, $usageOf, $keyOf);
         }
 

@@ -1,0 +1,13 @@
+parameters:
+    level: 8
+    paths:
+        - src
+        - tests
+    ignoreErrors:
+        # The functions of HarfBuzz exist once FFI has read their declarations.
+        -
+            message: '#^Call to an undefined method FFI::hb_#'
+            path: src/Shaper/FfiShaper.php
+        -
+            message: '#^Access to an undefined property FFI\\CData::\$cdata#'
+            path: src/Shaper/FfiShaper.php

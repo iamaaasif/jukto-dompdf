@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jukto\Dompdf\Tests\Support;
 
 use Jukto\Dompdf\Font\Font;
+use Jukto\Dompdf\Shaper\Glyph;
+use Jukto\Dompdf\Shaper\GlyphRun;
+use Jukto\Dompdf\Shaper\ShapedText;
+use Jukto\Dompdf\Text\Utf16;
 
 /** Reads the corpus that the JavaScript packages are tested with too. */
 final class Corpus
@@ -65,6 +69,44 @@ final class Corpus
     public static function expected(string $id): array
     {
         return self::json(self::ROOT . "/corpus/expected/$id.json");
+    }
+
+    /** @param array<string, mixed> $line of an expected case */
+    public static function shaped(array $line): ShapedText
+    {
+        $runs = [];
+        foreach ($line['runs'] as $run) {
+            $glyphs = [];
+            foreach ($run['glyphs'] as $glyph) {
+                $glyphs[] = new Glyph(...$glyph);
+            }
+            $font = self::font($run['font']);
+            $runs[] = new GlyphRun($font, $run['start'], $run['end'], $run['script'], $run['rtl'], $glyphs);
+        }
+
+        return new ShapedText(Utf16::fromUtf8($line['text']), $runs);
+    }
+
+    /**
+     * The fonts of a case, in order of preference.
+     *
+     * @return non-empty-list<Font>
+     */
+    public static function fonts(string $id): array
+    {
+        $names = self::cases()[$id]['font'];
+        $fonts = [self::font($names[0])];
+        foreach (\array_slice($names, 1) as $name) {
+            $fonts[] = self::font($name);
+        }
+
+        return $fonts;
+    }
+
+    /** @return array<string, string> fingerprints of the font objects by their ids */
+    public static function objects(string $id): array
+    {
+        return self::json(self::ROOT . '/corpus/objects.json')[$id];
     }
 
     /** @return array<string, array{string}> a PHPUnit data set per case */
