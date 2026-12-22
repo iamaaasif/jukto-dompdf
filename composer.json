@@ -1,0 +1,36 @@
+{
+  "name": "jukto/dompdf",
+  "description": "Makes dompdf draw Bangla and other complex scripts correctly, with text that copies right.",
+  "license": "MIT",
+  "type": "library",
+  "keywords": ["dompdf", "pdf", "bangla", "bengali", "hindi", "arabic", "harfbuzz", "text shaping"],
+  "require": {
+    "php": ">=8.1",
+    "ext-mbstring": "*",
+    "ext-json": "*",
+    "dompdf/dompdf": "^3.1"
+  },
+  "require-dev": {
+    "friendsofphp/php-cs-fixer": "^3.95",
+    "phpstan/phpstan": "^2.4",
+    "phpunit/phpunit": "^10.5 || ^11.5 || ^12.5 || ^13.5"
+  },
+  "suggest": {
+    "ext-ffi": "Shapes text with the system's HarfBuzz library, without a server",
+    "ext-curl": "Talks to a Jukto server when FFI is not available"
+  },
+  "autoload": {
+    "psr-4": { "Jukto\\Dompdf\\": "src/" }
+  },
+  "autoload-dev": {
+    "psr-4": { "Jukto\\Dompdf\\Tests\\": "tests/" }
+  },
+  "config": {
+    "sort-packages": true
+  },
+  "scripts": {
+    "test": "phpunit",
+    "analyse": "phpstan analyse --memory-limit=1G",
+    "format": "php-cs-fixer fix"
+  }
+}
