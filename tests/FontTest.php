@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Jukto\Dompdf\Tests;
 
+use Jukto\Dompdf\Exception\DamagedFontException;
+use Jukto\Dompdf\Font\Bytes;
 use Jukto\Dompdf\Font\Font;
+use Jukto\Dompdf\Font\Sfnt;
+use Jukto\Dompdf\Pdf\Composite;
+use Jukto\Dompdf\Pdf\GlyphPart;
+use Jukto\Dompdf\Pdf\TrueTypeComposites;
 use Jukto\Dompdf\Tests\Support\Corpus;
 use Jukto\Dompdf\Tests\Support\CraftedFont;
 use PHPUnit\Framework\TestCase;
@@ -24,6 +30,16 @@ final class FontTest extends TestCase
         self::assertSame(1 + 98_765 % 100, $font->glyph(0x20 + 98_765));
         self::assertSame(0, $font->glyph(0x20 + $count));
         self::assertSame(0, $font->glyph(0x1F));
+    }
+
+    public function testOutlinesThatAreNotThereDoNotFillTheMemory(): void
+    {
+        $data = (string) file_get_contents(Corpus::fontPath('Noto Sans Bengali'));
+        [$at, $length] = Sfnt::tables(new Bytes($data))['loca'];
+        // The last outline is said to end at 64 MB; the table has 160 KB.
+        $data = substr_replace($data, pack('N', 0x4000000), $at + $length - 4, 4);
+        $this->expectException(DamagedFontException::class);
+        TrueTypeComposites::add($data, [new Composite([new GlyphPart(1, 0, 0), new GlyphPart(2, 0, 0)], 500)]);
     }
 }
 

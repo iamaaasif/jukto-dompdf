@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jukto\Dompdf\Pdf;
 
+use Jukto\Dompdf\Exception\DamagedFontException;
 use Jukto\Dompdf\Font\Bytes;
 use Jukto\Dompdf\Font\Sfnt;
 
@@ -71,6 +72,11 @@ final class TrueTypeComposites
 
         $offsets = $builder->offsets;
         $end = $offsets[$first] + ($offsets[$first] & 1);
+        // Tables are padded to four bytes, and some fonts leave that out of the
+        // length. Anything more is damage, and would reserve up to 4 GB.
+        if ($end > \strlen($glyf->data) + 4) {
+            throw new DamagedFontException('The font is damaged: its outlines end after their table');
+        }
         $offsets[$first] = $end;
         $outlines = str_pad(substr($glyf->data, 0, $end), $end, "\0");
         $mostParts = $maxp->u16(28);
