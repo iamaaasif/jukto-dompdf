@@ -26,10 +26,10 @@ file_put_contents('invoice.pdf', $dompdf->output());
 
 Needs PHP 8.1 or later (64 bit) and either the FFI extension with
 `libharfbuzz0b` and `libharfbuzz-subset0`, or a running
-[`@jukto/server`](https://jukto.github.io/jukto/guide/server).
+[`@jukto/server`](https://iamaaasif.github.io/jukto/guide/server).
 
-[Guide](https://jukto.github.io/jukto/guide/dompdf) · MIT
+[Guide](https://iamaaasif.github.io/jukto/guide/dompdf) · MIT
 
 This repository is a read-only copy of a directory of
-[jukto/jukto](https://github.com/jukto/jukto). Please open issues and pull
+[iamaaasif/jukto](https://github.com/iamaaasif/jukto). Please open issues and pull
 requests there.
